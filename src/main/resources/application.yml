@@ -1,0 +1,87 @@
+server:
+  port: 8080
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: sharkbuz
+  profiles:
+    default: dev
+  datasource:
+    url: jdbc:h2:file:./data/sharkbuz;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+        format_sql: false
+  h2:
+    console:
+      enabled: false
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 20MB
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+sharkbuz:
+  currency: INR
+  security:
+    # Override in every non-local environment (env var SHARKBUZ_JWT_SECRET). Must be >= 32 bytes.
+    jwt-secret: ${SHARKBUZ_JWT_SECRET:c2hhcmtidXotbG9jYWwtZGV2LWp3dC1zZWNyZXQta2V5LWNoYW5nZS1tZS1wbGVhc2U=}
+    jwt-expiry-minutes: 720
+    asset-url-secret: ${SHARKBUZ_ASSET_SECRET:local-dev-asset-signing-secret}
+    asset-url-ttl-minutes: 120
+    cors-origins: http://localhost:5173,http://127.0.0.1:5173
+  storage:
+    root: ./data/uploads
+    max-upload-bytes: 10485760
+  payment:
+    provider: sandbox
+    webhook-secret: ${SHARKBUZ_PAYMENT_WEBHOOK_SECRET:sandbox-payment-webhook-secret}
+  partner:
+    webhook-secret: ${SHARKBUZ_PARTNER_WEBHOOK_SECRET:sandbox-partner-webhook-secret}
+  shipping:
+    webhook-secret: ${SHARKBUZ_SHIPPING_WEBHOOK_SECRET:sandbox-shipping-webhook-secret}
+  quote:
+    ttl-minutes: 30
+  seed:
+    enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{correlationId:-}] %logger{36} - %msg%n"
+  level:
+    com.sharkbuz: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${SHARKBUZ_DB_URL:jdbc:postgresql://localhost:5432/sharkbuz}
+    username: ${SHARKBUZ_DB_USER:sharkbuz}
+    password: ${SHARKBUZ_DB_PASSWORD:sharkbuz}
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect

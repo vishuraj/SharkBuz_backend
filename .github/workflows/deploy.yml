@@ -1,0 +1,90 @@
+name: Deploy to Oracle Cloud
+
+# Merging develop -> master (or any push to master) builds, tests and deploys the API.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+env:
+  APP_DIR: /opt/sharkbuz
+  APP_PORT: '8081'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build and test
+        run: |
+          chmod +x mvnw
+          ./mvnw -B verify
+          cp target/sharkbuz-backend-*.jar sharkbuz.jar
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload release
+        env:
+          HOST: ${{ secrets.OCI_HOST }}
+          USER: ${{ secrets.OCI_USER }}
+        run: |
+          RELEASE="sharkbuz-${GITHUB_SHA::12}.jar"
+          echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes sharkbuz.jar "$USER@$HOST:$APP_DIR/releases/$RELEASE"
+
+      - name: Activate release and health-check (auto-rollback)
+        env:
+          HOST: ${{ secrets.OCI_HOST }}
+          USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$USER@$HOST" \
+            APP_DIR="$APP_DIR" RELEASE="$RELEASE" APP_PORT="$APP_PORT" 'bash -s' <<'EOF'
+          set -euo pipefail
+          cd "$APP_DIR"
+          PREVIOUS="$(readlink current.jar || true)"
+          ln -sfn "releases/$RELEASE" current.jar
+          sudo -n /usr/bin/systemctl restart sharkbuz
+          for i in $(seq 1 60); do
+            if curl -fs "http://127.0.0.1:$APP_PORT/actuator/health" | grep -q '"UP"'; then
+              echo "Release $RELEASE is healthy"
+              ls -1t releases/*.jar | tail -n +6 | xargs -r rm -f   # keep last 5 releases
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Health check failed - rolling back to ${PREVIOUS:-nothing}"
+          sudo -n /usr/bin/journalctl -u sharkbuz -n 80 --no-pager || true
+          if [ -n "$PREVIOUS" ]; then
+            ln -sfn "$PREVIOUS" current.jar
+            sudo -n /usr/bin/systemctl restart sharkbuz
+          fi
+          exit 1
+          EOF
+
+      - name: Clean up key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
