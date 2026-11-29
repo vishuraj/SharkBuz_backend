@@ -1,5 +1,7 @@
 # SharkBuz Backend
 
+[![CI](https://github.com/vishuraj/SharkBuz_backend/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/vishuraj/SharkBuz_backend/actions/workflows/ci.yml) [![Deploy](https://github.com/vishuraj/SharkBuz_backend/actions/workflows/deploy.yml/badge.svg?branch=master)](https://github.com/vishuraj/SharkBuz_backend/actions/workflows/deploy.yml)
+
 This is the Spring Boot (Java 17) API for the SharkBuz print-on-demand platform: catalogue, design validation, pricing, cart, orders, payments, production, shipping, support and the admin APIs. The React frontend lives in [SharkBuz_frontend](https://github.com/vishuraj/SharkBuz_frontend).
 
 ## Run locally

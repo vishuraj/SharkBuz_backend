@@ -47,6 +47,22 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
+      - name: Bootstrap server (first deploy only)
+        env:
+          HOST: ${{ secrets.OCI_HOST }}
+          USER: ${{ secrets.OCI_USER }}
+          DOMAIN: ${{ vars.DEPLOY_DOMAIN || 'finbridge.qrconnect360.com' }}
+          EMAIL: ${{ vars.LETSENCRYPT_EMAIL }}
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 $USER@$HOST"
+          if $SSH 'test -f /etc/systemd/system/sharkbuz.service && test -d /opt/sharkbuz/releases'; then
+            echo "Server already bootstrapped"
+            exit 0
+          fi
+          echo "First deploy: preparing the server (needs sudo for $USER)"
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes deploy/bootstrap-server.sh deploy/nginx-sharkbuz.conf "$USER@$HOST:/tmp/"
+          $SSH "sed -i 's/\r$//' /tmp/bootstrap-server.sh && sudo -n true && bash /tmp/bootstrap-server.sh '$USER' '$DOMAIN' '$EMAIL'"
+
       - name: Upload release
         env:
           HOST: ${{ secrets.OCI_HOST }}
